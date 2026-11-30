@@ -12,7 +12,7 @@ export function useStockSistema() {
     async function cargarInicial() {
       const { data: productosData, error: errProd } = await supabase
         .from('productos')
-        .select('id, nombre, categoria, unidad')
+        .select('id, nombre, categoria, unidad, por_marca')
         .order('nombre')
 
       const { data: sistemaData, error: errSist } = await supabase
@@ -77,6 +77,7 @@ export function useStockSistema() {
       nombre: p.nombre,
       categoria: p.categoria,
       unidad: p.unidad,
+      por_marca: !!p.por_marca,
       cantidad: registro?.cantidad ?? 0,
       stock_sistema_id: registro?.id ?? null,
     }

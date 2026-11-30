@@ -6,6 +6,7 @@ import ConteoBar from "../components/ConteoBar";
 import ProductCard from "../components/ProductCard";
 import { useBorrador } from "../hooks/useBorrador";
 import HistorialPalta from "../components/HistorialPalta";
+import SeccionTitulo from "../components/SeccionTitulo";
 
 // ─── Métricas ───────────────────────────────────────────────────────
 function MetricCard({ label, value, accent = false }) {
@@ -80,6 +81,10 @@ function Compartir({ productos }) {
 }
 
 // ─── App principal ──────────────────────────────────────────────────
+const fmtKgTotal = (lista) =>
+  lista.reduce((a, p) => a + (Number(p.cantidad) || 0), 0)
+    .toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
 export default function StockSistema() {
   const { productos: productosBase, loading, guardarCambios } = useStockSistema();
   // Las ediciones quedan en el celular hasta tocar "Guardar stock"
@@ -106,6 +111,9 @@ export default function StockSistema() {
       if (catA !== catB) return catA.localeCompare(catB);
       return a.nombre.localeCompare(b.nombre);
     });
+  // Palta (calibres por marca) va primero, en su propia sección
+  const paltasFiltradas = productosFiltrados.filter((p) => p.por_marca);
+  const otrosFiltrados = productosFiltrados.filter((p) => !p.por_marca);
 
   const totalUnidades = productos.reduce((a, p) => a + (p.cantidad || 0), 0);
   const tabs = ["inventario", "compartir"];
@@ -177,13 +185,13 @@ export default function StockSistema() {
         {/* TAB: Inventario */}
         {tab === "inventario" && (
           <>
+            {/* ─── Historial de palta decomisada (arriba de todo) ─── */}
+            <HistorialPalta />
+
             <div className="grid grid-cols-2 gap-3">
               <MetricCard label="Productos" value={productos.length} />
               <MetricCard label="Unidades totales" value={totalUnidades} accent />
             </div>
-
-            {/* Historial de palta decomisada (el mismo de Admin) */}
-            <HistorialPalta />
 
             <ConteoBar
               tipo="sistema"
@@ -208,15 +216,49 @@ export default function StockSistema() {
                 </p>
               </div>
             ) : (
-              productosFiltrados.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  producto={p}
-                  onUpdate={editar}
-                  modificado={!!cambios[p.id]}
-                  soloCantidad
-                />
-              ))
+              <>
+                {/* ─── Palta: primero y separada del resto ─── */}
+                {paltasFiltradas.length > 0 && (
+                  <>
+                    <SeccionTitulo
+                      emoji="🥑"
+                      titulo="Palta"
+                      detalle={`${fmtKgTotal(paltasFiltradas)} kg en total`}
+                      destacado
+                    />
+                    {paltasFiltradas.map((p) => (
+                      <ProductCard
+                        key={p.id}
+                        producto={p}
+                        onUpdate={editar}
+                        modificado={!!cambios[p.id]}
+                        soloCantidad
+                      />
+                    ))}
+                  </>
+                )}
+
+                {/* ─── Resto de los productos ─── */}
+                {otrosFiltrados.length > 0 && (
+                  <>
+                    {paltasFiltradas.length > 0 && (
+                      <SeccionTitulo
+                        titulo="Otros productos"
+                        detalle={`${otrosFiltrados.length} producto${otrosFiltrados.length !== 1 ? "s" : ""}`}
+                      />
+                    )}
+                    {otrosFiltrados.map((p) => (
+                      <ProductCard
+                        key={p.id}
+                        producto={p}
+                        onUpdate={editar}
+                        modificado={!!cambios[p.id]}
+                        soloCantidad
+                      />
+                    ))}
+                  </>
+                )}
+              </>
             )}
           </>
         )}

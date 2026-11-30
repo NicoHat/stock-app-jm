@@ -6,6 +6,7 @@ import ConteoBar from "../components/ConteoBar";
 import ProductCard from '../components/ProductCard';
 import PaltaCard from '../components/PaltaCard';
 import DecomisoPalta from '../components/DecomisoPalta';
+import SeccionTitulo from '../components/SeccionTitulo';
 import { conTotalesPalta, marcasConocidas, preciosConocidos } from '../utils/palta';
 import { useBorrador } from "../hooks/useBorrador";
 
@@ -90,6 +91,10 @@ function Compartir({ productos }) {
 }
 
 // ─── App principal ──────────────────────────────────────────────────
+const fmtKgTotal = (lista) =>
+  lista.reduce((a, p) => a + (Number(p.cantidad) || 0), 0)
+    .toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
 export default function App() {
   const { productos: productosBase, loading, guardarCambios } = useInventario();
   // Las ediciones quedan en el celular hasta tocar "Guardar stock"
@@ -121,6 +126,9 @@ export default function App() {
       if (catA !== catB) return catA.localeCompare(catB);
       return a.nombre.localeCompare(b.nombre);
     });
+  // Palta (calibres por marca) va primero, en su propia sección
+  const paltasFiltradas = productosFiltrados.filter((p) => p.por_marca);
+  const otrosFiltrados = productosFiltrados.filter((p) => !p.por_marca);
 
   const valorTotal = productos.reduce((a, p) => a + (p.cantidad || 0) * (p.precio || 0), 0);
   const tabs = ["inventario", "compartir"];
@@ -222,25 +230,49 @@ export default function App() {
                 </p>
               </div>
             ) : (
-              productosFiltrados.map((p) => (
-                p.por_marca ? (
-                  <PaltaCard
-                    key={p.id}
-                    producto={p}
-                    onUpdate={editar}
-                    modificado={!!cambios[p.id]}
-                    sugerencias={sugerenciasMarcas}
-                    precios={preciosMarcas}
-                  />
-                ) : (
-                  <ProductCard
-                    key={p.id}
-                    producto={p}
-                    onUpdate={editar}
-                    modificado={!!cambios[p.id]}
-                  />
-                )
-              ))
+              <>
+                {/* ─── Palta: primero y separada del resto ─── */}
+                {paltasFiltradas.length > 0 && (
+                  <>
+                    <SeccionTitulo
+                      emoji="🥑"
+                      titulo="Palta"
+                      detalle={`${fmtKgTotal(paltasFiltradas)} kg en total`}
+                      destacado
+                    />
+                    {paltasFiltradas.map((p) => (
+                      <PaltaCard
+                        key={p.id}
+                        producto={p}
+                        onUpdate={editar}
+                        modificado={!!cambios[p.id]}
+                        sugerencias={sugerenciasMarcas}
+                        precios={preciosMarcas}
+                      />
+                    ))}
+                  </>
+                )}
+
+                {/* ─── Resto de los productos ─── */}
+                {otrosFiltrados.length > 0 && (
+                  <>
+                    {paltasFiltradas.length > 0 && (
+                      <SeccionTitulo
+                        titulo="Otros productos"
+                        detalle={`${otrosFiltrados.length} producto${otrosFiltrados.length !== 1 ? "s" : ""}`}
+                      />
+                    )}
+                    {otrosFiltrados.map((p) => (
+                      <ProductCard
+                        key={p.id}
+                        producto={p}
+                        onUpdate={editar}
+                        modificado={!!cambios[p.id]}
+                      />
+                    ))}
+                  </>
+                )}
+              </>
             )}
 
           </>

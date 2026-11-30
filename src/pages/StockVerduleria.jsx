@@ -24,10 +24,19 @@ function MetricCard({ label, value, accent = false }) {
 }
 
 // ─── Pantalla Desperdicios ──────────────────────────────────────────
+// Fecha de hoy en formato AAAA-MM-DD (hora local, no UTC)
+const hoyISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+// "2026-11-28" → "28-11-2026" (para el nombre del archivo)
+const fmtFechaArchivo = (iso) => iso.split("-").reverse().join("-");
+
 function Desperdicios({ productos }) {
   const [productoId, setProductoId] = useState("");
   const [cantidad, setCantidad] = useState("");
-  const [fecha, setFecha] = useState(new Date().toISOString().split("T")[0]);
+  const [fecha, setFecha] = useState(hoyISO);
   const [observaciones, setObservaciones] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState(null);
@@ -86,13 +95,31 @@ function Desperdicios({ productos }) {
     }
   };
 
+  // ─── Rango de fechas para exportar ────────────────────────────────
+  // Por defecto: desde el 1° del mes actual hasta hoy
+  const [desde, setDesde] = useState(() => hoyISO().slice(0, 8) + "01");
+  const [hasta, setHasta] = useState(() => hoyISO());
+
+  const desperdiciosEnRango = listaDesperdicios.filter(
+    (d) => (!desde || d.fecha >= desde) && (!hasta || d.fecha <= hasta)
+  );
+  const rangoInvalido = desde && hasta && desde > hasta;
+
   const handleExportarExcel = () => {
-    exportarExcel(listaDesperdicios, "desperdicios_verduleria", [
-      { header: "Fecha", key: "fecha" },
-      { header: "Producto", key: "nombre_producto" },
-      { header: "Cantidad (kg/u)", key: "cantidad" },
-      { header: "Observaciones", key: "observaciones" },
-    ]);
+    if (rangoInvalido || desperdiciosEnRango.length === 0) return;
+    // Del más viejo al más nuevo, cómodo para estadísticas
+    const filas = [...desperdiciosEnRango].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    exportarExcel(
+      filas,
+      "desperdicios_verduleria",
+      [
+        { header: "Fecha", key: "fecha", fecha: true },
+        { header: "Producto", value: (d) => (d.nombre_producto || "").toUpperCase() },
+        { header: "Cantidad (kg/u)", key: "cantidad" },
+        { header: "Observaciones", key: "observaciones" },
+      ],
+      { sufijo: `${desde ? fmtFechaArchivo(desde) : "inicio"}_al_${hasta ? fmtFechaArchivo(hasta) : "hoy"}` }
+    );
   };
 
   // ─── Agrupar desperdicios por fecha ───────────────────────────────
@@ -183,15 +210,50 @@ function Desperdicios({ productos }) {
       <div className="flex flex-col gap-3 mt-2">
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-medium text-gray-900">Historial por día</h3>
-          {listaDesperdicios.length > 0 && (
-            <button
-              onClick={handleExportarExcel}
-              className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg font-medium hover:bg-emerald-100 transition-all flex items-center gap-1.5"
-            >
-              📊 Exportar a Excel
-            </button>
-          )}
         </div>
+
+        {/* Exportar a Excel por rango de fechas */}
+        {listaDesperdicios.length > 0 && (
+          <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 flex flex-col gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-gray-500 uppercase tracking-wide">Desde</span>
+                <input
+                  type="date"
+                  value={desde}
+                  max={hasta || undefined}
+                  onChange={(e) => setDesde(e.target.value)}
+                  className="border border-gray-200 bg-white rounded-lg px-2.5 py-2 text-[13px] text-gray-900 focus:outline-none focus:border-gray-400"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-gray-500 uppercase tracking-wide">Hasta</span>
+                <input
+                  type="date"
+                  value={hasta}
+                  min={desde || undefined}
+                  onChange={(e) => setHasta(e.target.value)}
+                  className="border border-gray-200 bg-white rounded-lg px-2.5 py-2 text-[13px] text-gray-900 focus:outline-none focus:border-gray-400"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className={`text-[12px] ${rangoInvalido ? "text-red-500" : "text-gray-500"}`}>
+                {rangoInvalido
+                  ? "\"Desde\" es posterior a \"Hasta\""
+                  : `${desperdiciosEnRango.length} registro${desperdiciosEnRango.length !== 1 ? "s" : ""} en el rango`}
+              </span>
+              <button
+                onClick={handleExportarExcel}
+                disabled={rangoInvalido || desperdiciosEnRango.length === 0}
+                className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium hover:bg-emerald-700 active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-40"
+              >
+                📊 Exportar a Excel
+              </button>
+            </div>
+          </div>
+        )}
 
         {cargandoLista ? (
           <p className="text-xs text-gray-400 text-center py-4">Cargando registros...</p>
